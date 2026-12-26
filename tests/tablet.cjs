@@ -366,7 +366,7 @@ scenario('slow album image loads once and a superseded image cannot replace it',
   assert.deepEqual(result, ['blob:first', 'blob:first', 2]);
 });
 
-scenario('alarm rings three times and keeps the popup until acknowledged', async page => {
+async function countChimes(page) {
   await page.addInitScript(() => {
     window.chimes = 0;
     const start = OscillatorNode.prototype.start;
@@ -376,6 +376,10 @@ scenario('alarm rings three times and keeps the popup until acknowledged', async
       return start.call(this, when);
     };
   });
+}
+
+scenario('alarm rings three times and keeps the popup until acknowledged', async page => {
+  await countChimes(page);
   await seed(page, { 'meds.config': meds(['12:00']) });
   await page.goto('/');
   await page.waitForSelector('.alarm.open');
@@ -385,3 +389,20 @@ scenario('alarm rings three times and keeps the popup until acknowledged', async
   await page.tap('.a-stop');
   assert.equal(await page.locator('.alarm.open').count(), 0);
 });
+
+scenario('alarm list grows after two chimes without restarting the count', async page => {
+  await countChimes(page);
+  await seed(page, { 'meds.config': meds(['11:59', '12:00']) });
+  await page.goto('/');
+  await page.waitForSelector('.alarm.open');
+  await page.clock.runFor(2200);
+  assert.equal(await page.evaluate(() => window.chimes), 2);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(await page.locator('.alarm li').count(), 2);
+  await page.clock.runFor(7000);
+  assert.equal(await page.evaluate(() => window.chimes), 3);
+  await page.tap('.a-later');
+  await page.clock.fastForward(610000);
+  await page.clock.runFor(5000);
+  assert.equal(await page.evaluate(() => window.chimes), 6);
+}, '2028-02-29T11:59:58+09:00');

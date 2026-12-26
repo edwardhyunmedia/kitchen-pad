@@ -90,13 +90,12 @@ export function startAlarm(items, onTaken, onLater, opts = {}) {
   el.querySelector('ul').innerHTML = items.map(i => `<li>${esc(i.title)}<small>${esc(i.sub || '')}</small></li>`).join('');
   el.querySelector('.a-stop').onclick = () => { stopAlarm(); onTaken && onTaken(); };
   el.querySelector('.a-later').onclick = () => { stopAlarm(); onLater && onLater(); };
-  // 같은 알람은 다시 울리지 않고 새 알람이 추가되면 처음부터 울림
+  // 울리는 중에는 목록과 버튼 동작만 갱신하고 남은 횟수를 유지함.
   const key = items.map(i => i.title).join('|');
   const same = el.classList.contains('open') && key === ringKey;
   el.classList.add('open');
   ringKey = key;
-  if (same) return;
-  silence();
+  if (same || isRinging()) return;
   window.dispatchEvent(new Event('kp-alarm-open'));
   fully(f => f.turnScreenOn());
   chime();
