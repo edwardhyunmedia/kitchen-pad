@@ -22,6 +22,7 @@ $('back').innerHTML = icons.home;
 $('open-edit').innerHTML = icons.gear;
 $('t-close').innerHTML = icons.close;
 $('t-reset').innerHTML = icons.reset;
+$('t-home').innerHTML = icons.home;
 
 // ---------- 목록 ----------
 // 카드 사진: 레시피에 맞는 실사 사진 (정사각형)
@@ -183,11 +184,12 @@ $('t-reset').addEventListener('click', () => { if (myRun()) save('coffee.run', n
 $('t-close').addEventListener('click', closeTimer);
 
 // 홈 위젯이나 알약에서 들어오면 돌고 있는 타이머를 바로 열기
-if (new URLSearchParams(location.search).has('run')) {
-  const r = getRun();
-  const rec = r && getRecipes().find(x => x.id === r.recipeId);
-  history.replaceState(null, '', location.pathname);
-  if (rec) openTimer(rec);
+const requestedRun = new URLSearchParams(location.search).has('run');
+if (requestedRun) history.replaceState(null, '', location.pathname);
+const savedRun = getRun();
+if (savedRun) {
+  const rec = getRecipes().find(x => x.id === savedRun.recipeId);
+  if (rec && (requestedRun || !timerState(rec, runElapsed(savedRun, Date.now())).done)) openTimer(rec);
 }
 
 // ---------- 편집 ----------
@@ -235,7 +237,7 @@ function renderEdit() {
           <input class="grow left" type="text" value="${esc(s.label)}" placeholder="단계 이름" data-s="${ri}.${si}.label" maxlength="16">
           <input type="number" value="${esc(s.sec)}" data-s="${ri}.${si}.sec" style="width:48px" aria-label="초"><span class="unit">초</span>
           <input type="number" value="${esc(s.pourTo ?? '')}" data-s="${ri}.${si}.pourTo" style="width:52px" placeholder="-" aria-label="붓는 양"><span class="unit">g</span>
-          <button class="icon-btn" type="button" style="width:32px;background:var(--fill)" aria-label="단계 삭제" data-delstep="${ri}.${si}">${icons.close}</button>
+          <button class="icon-btn" type="button" style="width:32px;background:var(--fill)" aria-label="단계 삭제" ${r.steps.length === 1 ? 'disabled' : ''} data-delstep="${ri}.${si}">${icons.close}</button>
         </div>`).join('')}
       <div class="row"><button class="row-btn" type="button" data-addstep="${ri}">+ 단계 추가</button></div>
     </div>
@@ -246,8 +248,14 @@ function renderEdit() {
 $('edit-body').addEventListener('change', async e => {
   const ri = e.target.dataset.photo;
   if (ri == null || !e.target.files?.[0]) return;
-  await savePhotoAs(photoKey(draft[ri]), e.target.files[0], 480);
-  renderEdit(); renderList();
+  try {
+    await savePhotoAs(photoKey(draft[ri]), e.target.files[0], 480);
+    renderEdit();
+    renderList();
+  } catch {
+    e.target.value = '';
+    alert('사진을 저장하지 못했어요. 파일 형식과 저장 공간을 확인해 주세요.');
+  }
 });
 $('edit-body').addEventListener('input', e => {
   const d = e.target.dataset;
@@ -267,6 +275,7 @@ $('edit-body').addEventListener('click', e => {
     if (armed !== ri) { armed = ri; renderEdit(); return; }
     deletePhotoFor(photoKey(draft[ri]));
     draft.splice(ri, 1);
+    armed = null;
   }
   else if ('addrecipe' in d) draft.push({ id: newId(), name: '', dose: 15, water: 250, steps: [{ label: '뜸 들이기', sec: 40, pourTo: 40 }] });
   else return;

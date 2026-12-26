@@ -1,3 +1,4 @@
+import { tellParent } from '../shared/inframe.js';
 import { icons } from '../shared/icons.js';
 import { save, load } from '../shared/store.js';
 import { isCalUrl, getEvents } from '../shared/calendar.js';
@@ -30,17 +31,31 @@ async function draw() {
 }
 
 document.querySelectorAll('[data-bg]').forEach(b => b.addEventListener('click', () => { setSettings({ bg: { ...s.bg, type: b.dataset.bg } }); draw(); }));
-$('file').addEventListener('change', async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  await savePhoto(f);
-  setSettings({ bg: { ...getSettings().bg, type: 'photo' } });
-  draw();
-});
-$('file2').addEventListener('change', async e => { const f = e.target.files[0]; if (f) { await savePhoto(f); e.target.value = ''; draw(); } });
+async function choosePhoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    await savePhoto(file);
+    if (e.target.id === 'file') setSettings({ bg: { ...getSettings().bg, type: 'photo' } });
+    tellParent({ type: 'photo-changed' });
+    draw();
+  } catch {
+    alert('사진을 저장하지 못했어요. 파일 형식과 저장 공간을 확인해 주세요.');
+  } finally {
+    e.target.value = '';
+  }
+}
+$('file').addEventListener('change', choosePhoto);
+$('file2').addEventListener('change', choosePhoto);
 $('blur').addEventListener('input', e => setSettings({ bg: { ...getSettings().bg, blur: Number(e.target.value) } }));
 $('dim').addEventListener('input', e => setSettings({ bg: { ...getSettings().bg, dim: Number(e.target.value) } }));
-$('del-photo').addEventListener('click', async () => { await deletePhoto(); setSettings({ bg: { ...getSettings().bg, type: 'default' } }); draw(); });
+$('del-photo').addEventListener('click', async () => {
+  if (!confirm('태블릿에 저장한 시계 사진을 지울까요?')) return;
+  await deletePhoto();
+  tellParent({ type: 'photo-changed' });
+  setSettings({ bg: { ...getSettings().bg, type: 'default' } });
+  draw();
+});
 $('weather').addEventListener('click', () => { setSettings({ weather: !getSettings().weather }); draw(); showWeather(); });
 async function showWeather() {
   const on = !!getSettings().weather;
@@ -93,7 +108,6 @@ $('cal-url').addEventListener('change', e => {
   const v = e.target.value.trim();
   if (v && !isCalUrl(v)) { $('cal-status').textContent = 'script.google.com 주소만 넣을 수 있어요'; return; }
   setSettings({ calUrl: v });
-  save('cal.cache', null);
   // 처음 연결하면 홈에 "일정" 위젯 추가
   if (v) { const l = load('home.layout', null); if (Array.isArray(l) && !l.includes('w:cal')) save('home.layout', [...l, 'w:cal']); }
   drawCal(true);
@@ -104,7 +118,6 @@ $('cal-code').addEventListener('change', e => {
   if (!code) return;
   if (!/^[a-z0-9]{6,16}$/.test(code)) { $('cal-status').textContent = '연결 코드는 영문 소문자와 숫자예요'; return; }
   setSettings({ calUrl: `${SCRIPT_URL}?t=${code}`, album: true });
-  save('cal.cache', null); save('album.cache', null);
   const l = load('home.layout', null); if (Array.isArray(l) && !l.includes('w:cal')) save('home.layout', [...l, 'w:cal']);
   drawCal(true); showAlbum(true);
 });

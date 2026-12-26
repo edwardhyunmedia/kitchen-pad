@@ -50,11 +50,12 @@ export async function getEvents(force = false) {
   try {
     const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'follow' });
     const data = await res.json();
-    if (data.error) throw new Error(data.error);
+    if (load('settings', {}).calUrl !== url) return [];
+    if (!res.ok || data.error || !Array.isArray(data.events)) throw new Error('Invalid calendar response');
     save('cal.cache', { at: Date.now(), data });
     return normalizeEvents(data);
   } catch {
-    return cache ? normalizeEvents(cache.data) : [];
+    return load('settings', {}).calUrl === url && cache ? normalizeEvents(cache.data) : [];
   }
 }
 

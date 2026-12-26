@@ -180,7 +180,7 @@ function coffee(size, d) {
   if (running) {
     const st = running.step || {};
     return `${cofHead(`<button class="w-play" type="button" data-open-coffee aria-label="커피 타이머 보기">${SYM.open}</button>`)}<div class="w-fill"></div>
-      ${cofName(`${running.name} · ${running.done ? '다 됐어요' : st.label || '내리는 중'}`)}
+      ${cofName(`${running.name} · ${running.paused ? '일시정지' : running.done ? '다 됐어요' : st.label || '내리는 중'}`)}
       <div class="w-big">${st.pourTo && !running.done ? unit(st.pourTo, 'ml까지') : mmss(running.remain)}</div>
       ${st.pourTo && !running.done ? `<div class="w-sub">남은 시간 ${mmss(running.remain)}</div>` : ''}`;
   }

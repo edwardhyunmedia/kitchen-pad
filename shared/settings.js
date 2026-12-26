@@ -9,7 +9,14 @@ export function getSettings() {
   return { ...DEFAULT_SETTINGS, ...s, face: { ...DEFAULT_FACE, ...(s.face || {}) }, bg: { ...DEFAULT_SETTINGS.bg, ...(s.bg || {}) }, night: { ...DEFAULT_SETTINGS.night, ...(s.night || {}) } };
 }
 export function setSettings(patch) {
-  const next = { ...getSettings(), ...patch };
+  const current = getSettings();
+  const next = { ...current, ...patch };
+  if (current.calUrl !== next.calUrl) {
+    save('cal.cache', null);
+    save('album.cache', null);
+    save('cal.snooze', {});
+    save('cal.acks', {});
+  }
   save('settings', next);
   window.dispatchEvent(new Event('kp-settings-changed'));
   return next;
@@ -28,7 +35,9 @@ async function idb(mode, fn) {
   return new Promise((res, rej) => {
     const tx = d.transaction('files', mode);
     const req = fn(tx.objectStore('files'));
+    d.close();
     tx.oncomplete = () => res(req?.result);
+    tx.onabort = () => rej(tx.error);
     tx.onerror = () => rej(tx.error);
   });
 }
@@ -40,7 +49,9 @@ export async function savePhotoAs(key, file, max = 1600) {
   const cv = document.createElement('canvas');
   cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  bmp.close();
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.86));
+  if (!blob) throw new Error('사진을 변환할 수 없어요');
   await idb('readwrite', s => s.put(blob, key));
   if (urls[key]) URL.revokeObjectURL(urls[key]);
   delete urls[key];
@@ -60,14 +71,12 @@ export async function deletePhotoFor(key) {
   if (urls[key]) URL.revokeObjectURL(urls[key]);
   delete urls[key];
 }
-export async function savePhoto(file) { photoUrl = null; return savePhotoAs('bg', file); }
-let photoUrl = null;
-export async function getPhotoUrl() {
-  if (photoUrl) return photoUrl;
-  photoUrl = await getPhotoUrlFor('bg');
-  return photoUrl;
-}
-export async function deletePhoto() {
-  await deletePhotoFor('bg');
-  photoUrl = null;
+export const savePhoto = file => savePhotoAs('bg', file);
+export const deletePhoto = () => deletePhotoFor('bg');
+export function getPhotoUrl(refresh = false) {
+  if (refresh && urls.bg) {
+    URL.revokeObjectURL(urls.bg);
+    delete urls.bg;
+  }
+  return getPhotoUrlFor('bg');
 }

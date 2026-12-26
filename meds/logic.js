@@ -39,7 +39,14 @@ export function pendingAlarms(config, log, acks, now, snooze = {}) {
   const step = Math.max(1, Number(config.remindAfterMin) || 30) * 60000;
   const maxR = Math.max(0, Number(config.maxRemind ?? 2));
   const out = [];
-  for (const s of todaySlots(config, now)) {
+  const slots = todaySlots(config, now);
+  // 자정을 넘겨 미룬 약만 전날 복용 키로 다시 알림.
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (Object.values(snooze).some(until => until >= midnight && until <= now)) {
+    const yesterday = new Date(midnight.getTime() - 1);
+    slots.unshift(...todaySlots(config, yesterday).filter(s => snooze[s.key] >= midnight));
+  }
+  for (const s of slots) {
     if (log[s.key] || now < s.at) continue;
     if (snooze[s.key] && snooze[s.key] > now.getTime()) continue; // 10분 뒤 다시
     const round = Math.min(Math.floor((now - s.at) / step), maxR);

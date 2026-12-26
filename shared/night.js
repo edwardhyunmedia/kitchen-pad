@@ -6,7 +6,7 @@ import { isNight, shouldIdleDim } from './night-logic.js';
 const top = !(() => { try { return window.frameElement?.id === 'appframe'; } catch { return false; } })();
 const NIGHT_BRIGHT = 90;   // 야간 기본 밝기 (0~255)
 const IDLE_BRIGHT = 12;    // 야간 + 안 만질 때 밝기
-let wasNight = null;
+let controllingBrightness = false;
 let wasDim = false;
 let savedBrightness = null;
 let lastTouch = Date.now();
@@ -24,6 +24,8 @@ function ensureVeil() {
   veil = document.createElement('div');
   veil.id = 'night-veil';
   const wakeUp = e => { e.preventDefault(); e.stopPropagation(); touch(); };
+  // 터치 직후 막이 사라져도 브라우저가 아래 버튼에 클릭을 합성하지 않도록 함.
+  veil.addEventListener('touchstart', wakeUp, { passive: false });
   veil.addEventListener('pointerdown', wakeUp);
   veil.addEventListener('click', wakeUp);
   document.body.appendChild(veil);
@@ -41,16 +43,21 @@ function apply() {
   const night = !!n.on && isNight(new Date(), n.from, n.to);
   document.documentElement.classList.toggle('dark', night);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#000000' : '#ffffff');
-  if (!top) { wasNight = night; return; }
+  if (!top) return;
   // Fully Kiosk가 있으면 화면 밝기도 낮춤
-  if (night !== wasNight && n.dimScreen) {
+  const control = night && !!n.dimScreen;
+  if (control !== controllingBrightness) {
     fullyDo(f => {
-      if (night) { savedBrightness = f.getScreenBrightness(); f.setScreenBrightness(Math.min(NIGHT_BRIGHT, Number(savedBrightness) || NIGHT_BRIGHT)); }
-      else if (wasNight && savedBrightness != null) f.setScreenBrightness(savedBrightness);
+      if (control) {
+        savedBrightness = f.getScreenBrightness();
+        f.setScreenBrightness(Math.min(NIGHT_BRIGHT, Number(savedBrightness) || NIGHT_BRIGHT));
+      } else if (savedBrightness != null) {
+        f.setScreenBrightness(savedBrightness);
+      }
     });
-    if (!night) wasDim = false;
+    controllingBrightness = control;
+    wasDim = false;
   }
-  wasNight = night;
   const alarm = !!document.querySelector('.alarm.open');
   if (night || wasDim) ensureVeil();
   setDim(shouldIdleDim({ night, idleMs: Date.now() - lastTouch, after: n.idleDim, alarm }), n);
@@ -66,7 +73,24 @@ setInterval(apply, top ? 5000 : 30000);
 window.addEventListener('storage', e => { if (e.key === 'kp.settings') apply(); });
 window.addEventListener('kp-settings-changed', apply);
 if (top) {
-  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, touch, true));
+  window.addEventListener('kp-alarm-open', touch);
+  let waking = false;
+  window.addEventListener('pointerdown', e => {
+    waking = wasDim;
+    if (waking) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    touch();
+  }, true);
+  window.addEventListener('click', e => {
+    if (waking && e.detail) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      waking = false;
+    }
+  }, true);
+  window.addEventListener('keydown', touch, true);
   // 겹쳐 열린 앱 화면 안에서 만진 것도 만진 걸로
   window.addEventListener('message', e => { if (e.origin === location.origin && e.data?.kp && e.data.type === 'activity') touch(); });
 }

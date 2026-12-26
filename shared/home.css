@@ -114,7 +114,11 @@ body:not(.idle) #face-layer { opacity: .07; }
 .appview.open { display: block; }
 .appview iframe { width: 100vw; height: 100vh; border: 0; display: block; }
 .alarm { z-index: 100; }
-.live-pill { z-index: 90; }
+#coffee-live { padding: 12px 20px; max-width: 90vw; z-index: 40; }
+#coffee-live[hidden], body:has(.appview.open) #coffee-live { display: none; }
+#coffee-live span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#coffee-live b { white-space: nowrap; }
+body.idle:has(#coffee-live.on) .glance { bottom: calc(3vh + 60px); }
 
 /* 되돌리기 알림 */
 .toast { position: fixed; left: 50%; bottom: 3vh; transform: translate(-50%, 30px); opacity: 0; pointer-events: none; z-index: 95;

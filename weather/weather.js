@@ -47,9 +47,7 @@ function draw(w) {
 
 $('reload').addEventListener('click', async () => {
   $('reload').disabled = true;
-  const c = load('weather.cache', null);
-  if (c) save('weather.cache', { ...c, at: 0 }); // 오래된 걸로 표시해서 새로 받게 (실패하면 있던 걸 그대로 보여줌)
-  draw(await getWeather());
+  draw(await getWeather(true));
   $('reload').disabled = false;
 });
 getWeather().then(draw);

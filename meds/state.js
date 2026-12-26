@@ -16,7 +16,9 @@ export function prune(now = new Date()) {
   save('meds.log', pruneLog(getLog(), today));
   save('meds.acks', pruneLog(getAcks(), today, 2));
   const sn = getSnooze();
-  for (const k of Object.keys(sn)) if (sn[k] < now.getTime()) delete sn[k];
+  for (const k of Object.keys(sn)) {
+    if (dateKey(new Date(sn[k])) < today) delete sn[k];
+  }
   setSnooze(sn);
 }
 

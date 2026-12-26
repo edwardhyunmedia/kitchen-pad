@@ -66,7 +66,12 @@ $('grid').addEventListener('click', e => {
   if (m !== view.m) view = { y, m };
   draw();
 });
-const move = k => { const d = new Date(view.y, view.m + k, 1); view = { y: d.getFullYear(), m: d.getMonth() }; draw(); };
+function move(k) {
+  const last = new Date(view.y, view.m + k + 1, 0);
+  sel = new Date(view.y, view.m + k, Math.min(sel.getDate(), last.getDate()));
+  view = { y: sel.getFullYear(), m: sel.getMonth() };
+  draw();
+}
 $('prev').addEventListener('click', () => move(-1));
 $('next').addEventListener('click', () => move(1));
 $('reload').addEventListener('click', async () => {

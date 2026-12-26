@@ -30,7 +30,7 @@ function hoursAfter(h, now) {
   const seoulNow = new Date(now + 9 * 3600000).toISOString().slice(0, 13); // 'YYYY-MM-DDTHH'
   const out = [];
   h.time.forEach((t, i) => {
-    if (out.length < 24 && String(t).slice(0, 13) > seoulNow && h.temperature_2m?.[i] != null)
+    if (out.length < 24 && String(t).slice(0, 13) > seoulNow && Number.isFinite(h.temperature_2m?.[i]))
       out.push({ h: Number(String(t).slice(11, 13)), temp: Math.round(h.temperature_2m[i]), code: h.weather_code?.[i] ?? 3 });
   });
   return out;
@@ -39,32 +39,33 @@ function hoursAfter(h, now) {
 // 날짜별 예보 (최대 7일)
 function daysOf(d) {
   if (!d || !Array.isArray(d.time)) return [];
-  return d.time.map((t, i) => ({ date: String(t), max: Math.round(d.temperature_2m_max[i]), min: Math.round(d.temperature_2m_min[i]), code: d.weather_code?.[i] ?? 3 }))
+  return d.time.map((t, i) => ({ date: String(t), max: Math.round(d.temperature_2m_max[i] ?? NaN), min: Math.round(d.temperature_2m_min[i] ?? NaN), code: d.weather_code?.[i] ?? 3 }))
     .filter(x => !Number.isNaN(x.max) && !Number.isNaN(x.min)).slice(0, 7);
 }
 
 export function parse(j, now) {
   try {
     const c = j.current, d = j.daily;
-    if (c.temperature_2m == null) return null;
+    if (![c.temperature_2m, d.temperature_2m_max[0], d.temperature_2m_min[0]].every(Number.isFinite)) return null;
     return { temp: Math.round(c.temperature_2m), code: c.weather_code, max: Math.round(d.temperature_2m_max[0]), min: Math.round(d.temperature_2m_min[0]), at: now, hours: hoursAfter(j.hourly, now), days: daysOf(d) };
   } catch { return null; }
 }
 
-export const isFresh = (w, now) => !!w && now - w.at < 30 * 60000;
+export const isFresh = (w, now) => !!w && now >= w.at && now - w.at < 30 * 60000;
 export const weatherOn = () => !!load('settings', {}).weather;
 
 // 켜져 있으면 캐시 또는 새로 받아옴, 꺼져 있으면 null (요청 안 함)
-export async function getWeather() {
+export async function getWeather(force = false) {
   if (!weatherOn()) return null;
   const cached = load('weather.cache', null);
-  if (isFresh(cached, Date.now())) return cached;
+  if (!force && isFresh(cached, Date.now())) return cached;
   try {
     const res = await fetch(buildUrl(), { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
     const w = parse(await res.json(), Date.now());
+    if (!weatherOn()) return null;
     if (w) save('weather.cache', w);
     return w || cached;
-  } catch { return cached; }
+  } catch { return weatherOn() ? cached : null; }
 }
 
 export const WEATHER_ICONS = {

@@ -30,16 +30,22 @@ export function freshUntil(photos, at) {
 export async function getAlbum(force = false) {
   const st = load('settings', {});
   if (!st.album || !st.calUrl || !isCalUrl(st.calUrl)) return { photos: [] };
+  const stillConnected = () => {
+    const current = load('settings', {});
+    return current.album && current.calUrl === st.calUrl;
+  };
   const cache = load('album.cache', null);
   if (!force && cache && Date.now() < freshUntil(cache.photos, cache.at)) return { photos: cleanPhotos(cache.photos) };
   try {
     const res = await fetch(albumUrl(st.calUrl), { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'follow' });
     const data = await res.json();
-    if (data.error) return { photos: cache ? cleanPhotos(cache.photos) : [], error: data.detail || data.error };
+    if (!stillConnected()) return { photos: [] };
+    if (!res.ok || !Array.isArray(data.photos) || data.error) return { photos: cache ? cleanPhotos(cache.photos) : [], error: data.detail || data.error };
     const photos = cleanPhotos(data.photos);
     save('album.cache', { at: Date.now(), photos });
     return { photos };
   } catch (e) {
+    if (!stillConnected()) return { photos: [] };
     return { photos: cache ? cleanPhotos(cache.photos) : [], error: String(e) };
   }
 }

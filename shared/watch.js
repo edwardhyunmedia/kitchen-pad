@@ -32,13 +32,18 @@ const inner = (() => { try { return window.frameElement?.id === 'appframe'; } ca
 
 // 구글 캘린더 일정 알림 (설정에서 주소를 넣었을 때만)
 async function checkCal() {
-  if (isAlarmOn() || !load('settings', {}).calUrl) return;
-  const min = Number(load('settings', {}).calAlertMin ?? 10);
+  const settings = load('settings', {});
+  if (isAlarmOn() || !settings.calUrl) return;
+  const min = Number(settings.calAlertMin ?? 10);
   if (!min) return;
+  const events = await getEvents();
+  // 일정을 기다리는 동안 뜬 약 알림을 덮어쓰지 않음.
+  const current = load('settings', {});
+  if (isAlarmOn() || current.calUrl !== settings.calUrl || current.calAlertMin !== settings.calAlertMin) return;
   const now = new Date();
   const acks = load('cal.acks', {});
   const snooze = load('cal.snooze', {});
-  const due = dueAlerts(await getEvents(), now, min, acks).filter(e => !(snooze[e.ackKey] > Date.now()));
+  const due = dueAlerts(events, now, min, acks).filter(e => !(snooze[e.ackKey]?.until > Date.now()));
   // 미뤄둔 일정 중 시간이 된 것
   for (const [k, v] of Object.entries(snooze)) if (v.until <= Date.now() && !due.find(d => d.ackKey === k)) due.push({ ackKey: k, title: v.title, start: new Date(v.start) });
   if (!due.length) return;
@@ -65,7 +70,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) { hadController = true; return; }
     const tryReload = () => {
-      if (document.querySelector('.sheet-back.open, .alarm.open')) return setTimeout(tryReload, 30000);
+      const busy = document.querySelector('.sheet-back.open, .alarm.open, .appview.open, .picker.open, body.edit');
+      if (busy || load('coffee.run', null)?.since != null) return setTimeout(tryReload, 30000);
       location.reload();
     };
     tryReload();

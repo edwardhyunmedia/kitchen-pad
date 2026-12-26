@@ -85,3 +85,13 @@ test('7-day history', () => {
   assert.deepEqual([yday.taken, yday.total, yday.due], [1, 3, 3]);
   assert.deepEqual(yday.slots.map(s => s.done), [true, false, false]);
 });
+
+test('midnight snooze keeps the original slot and only that slot', () => {
+  const key = slotKey('2026-11-22', 'me', 'm1', '20:00');
+  const snooze = { [key]: +at(0, 5, 23), [k8]: +at(8, 10) };
+  const pending = (now, log = {}) => pendingAlarms(cfg, log, {}, now, snooze);
+  assert.deepEqual(pending(at(0, 4, 23)), []);
+  assert.deepEqual(pending(at(0, 5, 23)).map(d => d.key), [key]);
+  assert.deepEqual(pending(at(0, 6, 23), { [key]: 'taken' }), []);
+  assert.deepEqual(pending(at(0, 6, 24)), []);
+});

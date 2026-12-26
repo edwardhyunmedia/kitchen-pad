@@ -67,8 +67,8 @@ function ensureOverlay() {
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// 소리는 5번 울리고 멈춤 (팝업은 누를 때까지 그대로)
-export const RINGS = 5;
+// 소리는 3번 울리고 멈춤 (팝업은 누를 때까지 그대로)
+export const RINGS = 3;
 let ringKey = '';
 export const isAlarmOn = () => !!(overlay && overlay.classList.contains('open'));
 export const isRinging = () => !!loop;
@@ -90,12 +90,14 @@ export function startAlarm(items, onTaken, onLater, opts = {}) {
   el.querySelector('ul').innerHTML = items.map(i => `<li>${esc(i.title)}<small>${esc(i.sub || '')}</small></li>`).join('');
   el.querySelector('.a-stop').onclick = () => { stopAlarm(); onTaken && onTaken(); };
   el.querySelector('.a-later').onclick = () => { stopAlarm(); onLater && onLater(); };
-  // 이미 떠 있는 같은 알람이면 소리를 다시 울리지 않음 (새 알람이 추가되면 다시 5번)
+  // 같은 알람은 다시 울리지 않고 새 알람이 추가되면 처음부터 울림
   const key = items.map(i => i.title).join('|');
   const same = el.classList.contains('open') && key === ringKey;
   el.classList.add('open');
   ringKey = key;
-  if (same || loop) return;
+  if (same) return;
+  silence();
+  window.dispatchEvent(new Event('kp-alarm-open'));
   fully(f => f.turnScreenOn());
   chime();
   fully(f => f.textToSpeech(speakText, 'ko'));

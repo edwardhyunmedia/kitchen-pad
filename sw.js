@@ -1,5 +1,5 @@
 // 오프라인용 캐시. 배포할 때마다 VERSION 숫자를 올림.
-const VERSION = 'kp-v60';
+const VERSION = 'kp-v63';
 const FILES = [
   "./",
   "meds/",
@@ -37,6 +37,8 @@ const FILES = [
   "shared/home.css",
   "shared/home.js",
   "shared/widgets.js",
+  "calendar/",
+  "weather/",
   "calendar/index.html",
   "calendar/calendar.js",
   "weather/index.html",
@@ -65,7 +67,7 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then(keys => Promise.all(keys.filter(k => /^kp-v\d+$/.test(k) && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 // 같은 주소의 파일만 다룸. 먼저 인터넷에서 새로 받고, 안 되면 저장해둔 것 사용.
@@ -80,6 +82,6 @@ self.addEventListener('fetch', e => {
         if (res.ok) caches.open(VERSION).then(c => c.put(e.request, copy));
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true })),
+      .catch(() => caches.match(e.request, { cacheName: VERSION, ignoreSearch: true })),
   );
 });

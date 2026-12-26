@@ -174,5 +174,8 @@ $('tab-hist').addEventListener('click', () => setTab(true));
 window.addEventListener('kp-meds-changed', () => { render(); if (!$('hist').hidden) renderHist(); });
 window.addEventListener('storage', e => { if (e.key?.startsWith('kp.meds')) { render(); if (!$('hist').hidden) renderHist(); } });
 render();
-setInterval(render, 30000);
+setInterval(() => {
+  render();
+  if (!$('hist').hidden) renderHist();
+}, 30000);
 fitTiles();

@@ -46,14 +46,27 @@ export function createSlides(root, { onError } = {}) {
     };
     requestAnimationFrame(step);
   }
+  let pending = null;
   function show(url) {
-    if (!url) { cur = null; token++; layers.forEach(l => l.classList.remove('on')); return; }
-    if (url === cur) return;
+    if (!url) {
+      pending = cur = null;
+      token++;
+      fading++;
+      layers.forEach(l => l.classList.remove('on'));
+      return;
+    }
+    // 홈은 매초 같은 사진을 요청함. 느린 다운로드도 끝까지 기다림.
+    if (url === pending) return;
+    if (url === cur && !pending) return;
     const my = ++token;
+    pending = null;
+    if (url === cur) return;
+    pending = url;
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
     img.onload = () => {
       if (my !== token) return;
+      pending = null;
       const back = layers[1 - front];
       back.style.backgroundImage = cssUrl(url);
       size.set(back, [img.naturalWidth, img.naturalHeight]);
@@ -69,7 +82,11 @@ export function createSlides(root, { onError } = {}) {
         findFocus(url).then(f => { if (cur === url) { layers[front]._f = f; place(layers[front], f); } }).catch(() => {});
       }
     };
-    img.onerror = () => { if (my === token && onError) onError(url); };
+    img.onerror = () => {
+      if (my !== token) return;
+      pending = null;
+      onError?.(url);
+    };
     img.src = url;
   }
   return { show, get current() { return cur; } };

@@ -1,3 +1,4 @@
+import { beep } from './alarm.js';
 import { icons } from './icons.js';
 import { APP_ICONS } from './appicons.js';
 import { load, save } from './store.js';
@@ -12,7 +13,7 @@ import { getAlbum, pickPhoto } from './album.js';
 import { createSlides } from './slides.js';
 import { findFocus, savedFocus } from './focus.js';
 import { getEvents, todayEvents, upcoming, fmtTime, nextEvents, weekEvents, dayLabel } from './calendar.js';
-import { DEFAULT_RECIPES, startRun, timerState, runElapsed, mergeSeeds } from '../coffee/logic.js';
+import { DEFAULT_RECIPES, startRun, pauseRun, timerState, runElapsed, mergeSeeds } from '../coffee/logic.js';
 import { toggleTaken } from '../meds/logic.js';
 import { setLog } from '../meds/state.js';
 // 새 커피 레시피를 홈에서도 바로 반영 (커피 앱을 안 열어도 위젯에 나오게)
@@ -170,11 +171,11 @@ function coffeeData(recipes, run) {
   const last = load('coffee.last', null);
   const current = recipes.find(r => r.id === (run?.recipeId || last)) || recipes[0] || null;
   let running = null;
-  if (run && run.since != null) {
+  if (run) {
     const r = recipes.find(x => x.id === run.recipeId);
     if (r) {
       const t = timerState(r, runElapsed(run, Date.now()));
-      running = { name: r.name, step: r.steps[t.stepIndex], remain: t.totalRemaining, done: t.done };
+      if (!t.done) running = { paused: run.since == null, name: r.name, step: r.steps[t.stepIndex], remain: t.totalRemaining, done: t.done };
     }
   }
   return { recipes, current, running };
@@ -229,6 +230,7 @@ function coffeeRunning() { const r = load('coffee.run', null); return !!(r && r.
 function sleep() {
   if (busy()) return armIdle();
   if (appOpen) {
+    if ($('appframe').contentDocument?.querySelector('#edit-sheet.open, #settings.open')) return armIdle();
     if (coffeeSheetOpen && coffeeRunning()) return armIdle(); // 커피 타이머 보는 중엔 그대로
     return closeApp(() => body.classList.add('idle'));
   }
@@ -327,6 +329,38 @@ document.addEventListener('pointerup', e => {
 });
 document.addEventListener('pointercancel', () => { if (press?.el) { press.el.classList.remove('dragging'); press.el.style.transform = ''; } press = null; });
 
+// 타이머 화면이 닫힌 동안 홈에서 단계 전환과 완료를 알림.
+const live = $('coffee-live');
+let previousStep = null;
+function updateCoffee() {
+  const run = load('coffee.run', null);
+  if (!run && !previousStep && live.hidden) return;
+  const recipe = run && load('coffee.recipes', DEFAULT_RECIPES).find(r => r.id === run.recipeId);
+  const now = Date.now();
+  const state = recipe && timerState(recipe, runElapsed(run, now));
+  if (state && run.since != null && !coffeeSheetOpen) {
+    if (state.done) {
+      save('coffee.run', pauseRun(run, now));
+      beep(3);
+      drawGrid();
+    } else if (previousStep?.id === recipe.id && previousStep.index < state.stepIndex) {
+      beep(2);
+    }
+  }
+  previousStep = state && !state.done ? { id: recipe.id, index: state.stepIndex } : null;
+  const visible = !!previousStep && !appOpen && !busy();
+  live.hidden = !visible;
+  live.classList.toggle('on', visible);
+  if (!visible) return;
+  const remaining = state.totalRemaining;
+  live.querySelector('span').textContent = recipe.name;
+  live.querySelector('b').textContent = run.since == null ? '일시정지' : Math.floor(remaining / 60) + ':' + pad(remaining % 60);
+}
+live.addEventListener('click', () => {
+  wake();
+  openApp('coffee/index.html?run', live);
+});
+
 function startCoffee(id) {
   const list = load('coffee.recipes', DEFAULT_RECIPES);
   const r = list.find(x => x.id === id) || list[0];
@@ -388,18 +422,32 @@ function closeApp(then) {
   if (!appOpen) { then && then(); return; }
   const v = $('appview');
   appOpen = false;
-  coffeeSheetOpen = false;
-  window.kpCoffeeOpen = false;
   const el = appFrom && document.contains(appFrom) ? appFrom : null;
   setFromTransform(rectOf(el));
   v.style.opacity = '0';
-  setTimeout(() => { v.classList.remove('open'); $('appframe').src = 'about:blank'; refreshData(); drawGrid(); then && then(); }, 320);
+  setTimeout(() => {
+    v.classList.remove('open');
+    $('appframe').src = 'about:blank';
+    coffeeSheetOpen = false;
+    window.kpCoffeeOpen = false;
+    updateCoffee();
+    refreshData();
+    drawGrid();
+    then?.();
+  }, 320);
 }
 window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data?.kp) return;
   const m = e.data;
   if (m.type === 'close') closeApp();
   else if (m.type === 'activity') armIdle();
+  else if (m.type === 'photo-changed') {
+    getPhotoUrl(true).then(url => {
+      photo = url;
+      drawFace(true);
+      tickSlides();
+    });
+  }
   else if (m.type === 'pick') closeApp(() => openPicker());
   else if (m.type === 'coffee-open') { coffeeSheetOpen = !!m.open; window.kpCoffeeOpen = coffeeSheetOpen; }
 });
@@ -607,6 +655,7 @@ function slideUrl() {
   for (let k = 1; k <= album.length; k++) { const p = album[(i + k) % album.length]; if (!bad.has(p.url)) return p.url; }
   return photo;
 }
+let preloadedUrl = null;
 function tickSlides() {
   const id = settings.face.id;
   const url = id === 'photo' || id === 'album' ? slideUrl() : null;
@@ -614,7 +663,13 @@ function tickSlides() {
   slides.show(url);
   // 다음 사진 미리 받아 두기
   const next = albumNow(Date.now() + (settings.albumSec || 60) * 1000);
-  if (next && next.url !== url) new Image().src = next.url;
+  const preload = url && next && next.url !== url ? next.url : null;
+  if (preload && preload !== preloadedUrl) {
+    const image = new Image();
+    image.referrerPolicy = 'no-referrer';
+    image.src = preload;
+  }
+  preloadedUrl = preload;
 }
 setInterval(tickSlides, 1000);
 // 얼굴 위치는 처음 한 번만 찾아서 저장 (태블릿 안에서만 계산)
@@ -644,6 +699,8 @@ async function init() {
   if (new URLSearchParams(location.search).has('pick')) { history.replaceState(null, '', location.pathname); openPicker(); }
   setInterval(() => { drawHero(); drawFace(); }, 1000);
   setInterval(() => { if (!body.classList.contains('edit')) { refreshData(); drawGrid(); } }, 30000);
+  updateCoffee();
+  setInterval(updateCoffee, 1000);
   // 커피 내리는 중엔 위젯의 단계·남은 시간을 1초마다
   setInterval(() => { const r = load('coffee.run', null); if (r && r.since != null && layout.includes('w:coffee') && !body.classList.contains('edit') && !body.classList.contains('idle')) drawGrid(); }, 1000);
   setInterval(loadWeather, 10 * 60000);
